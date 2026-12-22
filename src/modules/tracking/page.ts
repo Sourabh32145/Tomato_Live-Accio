@@ -92,13 +92,40 @@ export const TRACK_PAGE = `<!doctype html>
     if (msg.eta_seconds !== undefined) etaEl.textContent = fmtEta(msg.eta_seconds);
   }
 
-  form.addEventListener("submit", function (e) {
+  // Clears the previous order's data so nothing stale stays on screen.
+  function reset() {
+    points = { restaurant: null, drop: null, rider: null };
+    statusEl.textContent = "Connecting...";
+    etaEl.textContent = "-";
+    riderEl.textContent = "No rider assigned yet";
+    draw();
+  }
+
+  form.addEventListener("submit", async function (e) {
     e.preventDefault();
     errEl.textContent = "";
-    if (source) source.close();
+    if (source) { source.close(); source = null; }
+    reset();
     var id = document.getElementById("orderId").value.trim();
     var token = document.getElementById("token").value.trim();
     var url = "/api/orders/" + encodeURIComponent(id) + "/track?token=" + encodeURIComponent(token);
+
+    // Check with a normal request first, so a wrong id or token shows the server's reason.
+    var check = await fetch(url).catch(function () { return null; });
+    if (!check) {
+      errEl.textContent = "Could not reach the server.";
+      statusEl.textContent = "Not connected";
+      return;
+    }
+    if (!check.ok) {
+      var body = await check.json().catch(function () { return null; });
+      var reason = body && body.error ? body.error.message : "Request failed";
+      errEl.textContent = reason + " (HTTP " + check.status + ")";
+      statusEl.textContent = "Not connected";
+      return;
+    }
+    check.body.cancel();
+
     source = new EventSource(url);
     statusEl.textContent = "Connecting...";
 
@@ -124,7 +151,13 @@ export const TRACK_PAGE = `<!doctype html>
       draw();
     });
     source.onerror = function () {
-      errEl.textContent = "Connection lost. Check the order id and token, or retry.";
+      // The browser retries on its own while the stream is open. CLOSED means it has given up.
+      if (source.readyState === EventSource.CLOSED) {
+        errEl.textContent = "Connection closed. Check the order id and token, then press Track again.";
+        statusEl.textContent = "Disconnected";
+      } else {
+        errEl.textContent = "Connection dropped, reconnecting...";
+      }
     };
   });
 })();
