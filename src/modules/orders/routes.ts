@@ -6,6 +6,7 @@ import { authenticate, currentUser, requireRole } from "../../common/auth.js";
 import { ORDER_STATUSES } from "./stateMachine.js";
 import { createOrder, getOrderForActor, transitionOrder, toOrderJson } from "./service.js";
 import { enqueueDispatch } from "../dispatch/context.js";
+import { onStatusChange } from "../tracking/publisher.js";
 
 const CreateOrderBody = z
   .object({
@@ -130,6 +131,12 @@ export async function registerOrderRoutes(app: FastifyInstance, deps: AppDeps): 
       // A READY order goes to the dispatch queue; the HTTP request does not wait for matching.
       if (request.body.status === "READY" && deps.dispatch) {
         await enqueueDispatch(deps.dispatch.queue, order.id);
+      }
+      // Keeps the tracking cache current and tells live watchers about the change.
+      if (deps.dispatch) {
+        await onStatusChange(deps.dispatch, order.id, order.status).catch((err: unknown) =>
+          request.log.warn({ err }, "tracking status update failed"),
+        );
       }
       return toOrderJson(order);
     },

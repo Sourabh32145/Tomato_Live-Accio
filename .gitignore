@@ -8,3 +8,6 @@ coverage/
 .DS_Store
 .vscode/
 .idea/
+
+# Redis snapshot written when redis-server runs from the project folder
+dump.rdb

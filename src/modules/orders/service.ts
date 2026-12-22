@@ -208,6 +208,16 @@ export async function getOrderForActor(db: Db, orderId: string, actor: Actor) {
   });
 }
 
+// The order, if the actor may see it. Anyone else gets 404, the same as for a missing order.
+export async function getVisibleOrder(db: Db, orderId: string, actor: Actor): Promise<OrderRow> {
+  return withTx(db, async (c) => {
+    const order = await loadOrder(c, orderId);
+    const ctx = await actorContext(c, actor);
+    if (!canSee(order, actor, ctx)) throw errors.notFound("Order");
+    return order;
+  });
+}
+
 export async function transitionOrder(
   db: Db,
   orderId: string,
@@ -240,13 +250,14 @@ export async function transitionOrder(
     if (to === "CANCELLED") {
       // Live offers for a cancelled order are withdrawn, which frees the riders' reserved slots.
       await c.query("UPDATE offers SET status = 'CANCELLED' WHERE order_id = $1 AND status = 'PENDING'", [orderId]);
-      // Cancelling an assigned order frees the rider's capacity slot.
-      if (order.rider_id) {
-        await c.query(
-          "UPDATE riders SET active_orders = active_orders - 1 WHERE id = $1 AND active_orders > 0",
-          [order.rider_id],
-        );
-      }
+    }
+    // An assigned order that ends (cancelled, or delivered) frees the rider's capacity slot.
+    // Without this a rider stays "full" after two deliveries and dispatch starves.
+    if ((to === "CANCELLED" || to === "DELIVERED") && order.rider_id) {
+      await c.query(
+        "UPDATE riders SET active_orders = active_orders - 1 WHERE id = $1 AND active_orders > 0",
+        [order.rider_id],
+      );
     }
 
     await addEvent(c, orderId, `ORDER_${to}`, order.status, to, `${actor.role}:${actor.userId}`);

@@ -40,12 +40,12 @@ Filled in once the deployment is live (Day 6): test accounts for customer, resta
 | M2 State machine and idempotency | Done: legal transitions, role rules, cancellation, `Idempotency-Key` on order creation |
 | M3 Rider locations | Done: Redis GEO pings, 60 second offline detection, sweeper |
 | M4 Dispatch | Done: BullMQ queue, nearest-rider search with widening radius, 30 second offers, accept, timeout, reconciler |
-| M5 Live tracking (SSE) | Not started |
+| M5 Live tracking (SSE) | Done: `GET /api/orders/:id/track` (snapshot, location with ETA, status), `/track` demo page |
 | M6 Payments webhook | Done: HMAC verification, 5 minute replay window, idempotent by event id |
 | M7 AI support | Not started |
 | Test hooks (`/api/eval/actors`) | Done (behind `EVAL_MODE`) |
-| G1 Race tests | Not started |
-| G2 Simulator | Not started |
+| G1 Race tests | Done: parallel accepts, racing dispatchers, capacity, expiry, accept vs timeout, parallel creates |
+| G2 Simulator | Done: `npm run simulate` (100 riders, 200 orders; local run clean, live run pending) |
 | Bonus: batching, surge, rate limiting | Not started |
 
 ## AI usage log

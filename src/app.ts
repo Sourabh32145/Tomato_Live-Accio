@@ -17,6 +17,8 @@ import { registerPaymentRoutes } from "./modules/payments/routes.js";
 import { registerEvalRoutes } from "./modules/eval/routes.js";
 import { registerRiderRoutes } from "./modules/riders/routes.js";
 import type { DispatchContext } from "./modules/dispatch/context.js";
+import { TrackingHub } from "./modules/tracking/hub.js";
+import { registerTrackingRoutes, registerTrackPage } from "./modules/tracking/routes.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -109,12 +111,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // Liveness only: deliberately does not touch Postgres so Neon can auto-suspend.
   app.get("/health", { schema: { hide: true } }, async () => ({ status: "ok" }));
 
+  await registerTrackPage(app);
+
+  // One shared Redis subscriber for all SSE streams; closed with the app.
+  const hub = deps.dispatch ? new TrackingHub(deps.dispatch.redis) : null;
+  if (hub) app.addHook("onClose", async () => hub.close());
+
   await app.register(async (api) => {
     await registerAuthRoutes(api, deps);
     await registerOrderRoutes(api, deps);
     await registerPaymentRoutes(api, deps);
     if (deps.config.EVAL_MODE) await registerEvalRoutes(api, deps);
-    if (deps.dispatch) await registerRiderRoutes(api, deps.dispatch);
+    if (deps.dispatch && hub) {
+      await registerRiderRoutes(api, deps.dispatch);
+      await registerTrackingRoutes(api, deps.dispatch, hub);
+    }
   }, { prefix: "/api" });
 
   return app;
