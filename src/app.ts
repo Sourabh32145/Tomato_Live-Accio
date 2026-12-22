@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import { createHash } from "node:crypto";
 import fastifyJwt from "@fastify/jwt";
+import fastifyRateLimit from "@fastify/rate-limit";
 import fastifySwagger from "@fastify/swagger";
 import fastifySwaggerUi from "@fastify/swagger-ui";
 import {
@@ -15,6 +17,7 @@ import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerOrderRoutes } from "./modules/orders/routes.js";
 import { registerPaymentRoutes } from "./modules/payments/routes.js";
 import { registerEvalRoutes } from "./modules/eval/routes.js";
+import { registerSupportRoutes } from "./modules/support/routes.js";
 import { registerRiderRoutes } from "./modules/riders/routes.js";
 import type { DispatchContext } from "./modules/dispatch/context.js";
 import { TrackingHub } from "./modules/tracking/hub.js";
@@ -58,6 +61,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   );
 
   await app.register(fastifyJwt, { secret: deps.config.JWT_SECRET, sign: { algorithm: "HS256" } });
+
+  // Per-caller limit. Counters live in Redis when it is configured, so every instance shares them.
+  await app.register(fastifyRateLimit, {
+    max: deps.config.RATE_LIMIT_PER_MINUTE,
+    timeWindow: "1 minute",
+    redis: deps.dispatch?.redis,
+    keyGenerator: (request) => {
+      const auth = request.headers.authorization;
+      return auth ? `tok:${createHash("sha256").update(auth).digest("hex")}` : `ip:${request.ip}`;
+    },
+    errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED", message: "Too many requests, slow down" }),
+  });
 
   await app.register(fastifySwagger, {
     openapi: {
@@ -121,6 +136,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     await registerAuthRoutes(api, deps);
     await registerOrderRoutes(api, deps);
     await registerPaymentRoutes(api, deps);
+    await registerSupportRoutes(api, deps);
     if (deps.config.EVAL_MODE) await registerEvalRoutes(api, deps);
     if (deps.dispatch && hub) {
       await registerRiderRoutes(api, deps.dispatch);

@@ -21,6 +21,8 @@ const schema = z.object({
   DISPATCH_RADIUS_METERS: z.coerce.number().positive().default(3000),
   OFFER_TTL_SECONDS: z.coerce.number().positive().default(30),
   OFFLINE_AFTER_SECONDS: z.coerce.number().positive().default(60),
+  // Requests per minute per caller (bearer token, or IP when anonymous). Generous: riders ping every 5 s.
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(1200),
 });
 
 export type Config = z.infer<typeof schema>;
