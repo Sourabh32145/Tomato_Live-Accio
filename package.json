@@ -1,0 +1,41 @@
+{
+  "name": "tomato-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tomato Live: order dispatch and live tracking backend",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "simulate": "tsx --env-file-if-exists=.env scripts/simulate.ts"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "bcryptjs": "^3.0.3",
+    "bullmq": "^6.9.0",
+    "fastify": "^5.12.10",
+    "fastify-type-provider-zod": "^7.0.0",
+    "ioredis": "^6.2.0",
+    "openai": "^7.80.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
