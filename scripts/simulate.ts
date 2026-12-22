@@ -67,20 +67,28 @@ async function main() {
     failures: 0,
     rateLimited: 0,
     serverErrors: 0,
+    networkErrors: 0,
     doubleAssignments: 0,
     overCapacity: 0,
   };
 
   async function call(method: string, path: string, token: string | null, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> {
-    const res = await fetch(url + path, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(body !== undefined ? { "content-type": "application/json" } : {}),
-        ...headers,
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    let res: Response;
+    try {
+      res = await fetch(url + path, {
+        method,
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(body !== undefined ? { "content-type": "application/json" } : {}),
+          ...headers,
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      // A dropped connection is counted and the run goes on; it is not a server answer.
+      stats.networkErrors++;
+      return { status: 0, json: null };
+    }
     if (res.status === 429) stats.rateLimited++;
     if (res.status >= 500) stats.serverErrors++;
     const json = await res.json().catch(() => null);
@@ -189,12 +197,15 @@ async function main() {
     const raw = JSON.stringify(event);
     const t = Math.floor(Date.now() / 1000);
     // The body must be the exact bytes that were signed, so it is sent as a raw string.
-    const sent = await fetch(`${url}/api/payments/webhook`, {
+    const webhookRes = await fetch(`${url}/api/payments/webhook`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-signature": `t=${t},v1=${computeSignature(args.webhookSecret, t, raw)}` },
       body: raw,
+    }).catch(() => {
+      stats.networkErrors++;
+      return null;
     });
-    if (sent.status !== 200) {
+    if (!webhookRes || webhookRes.status !== 200) {
       stats.failures++;
       return;
     }
@@ -246,6 +257,7 @@ async function main() {
     failures: stats.failures,
     rate_limited_429: stats.rateLimited,
     server_errors_5xx: stats.serverErrors,
+    network_errors: stats.networkErrors,
     assign_latency_ms: {
       p50: percentile(sorted, 50),
       p90: percentile(sorted, 90),
