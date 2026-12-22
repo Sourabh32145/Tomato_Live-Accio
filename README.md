@@ -47,7 +47,7 @@ Filled in once the deployment is live (Day 6): test accounts for customer, resta
 | G1 Race tests | Done: parallel accepts, racing dispatchers, capacity, expiry, accept vs timeout, parallel creates |
 | G2 Simulator | Done: `npm run simulate`; clean runs of 200 and 300 orders with 100 riders, locally and on the live server |
 | Bonus: rate limiting | Done: per-caller limit, Redis-backed, 429 in the standard error format |
-| Bonus: batching, surge | Not started |
+| Bonus: batching, surge | Done: riders already carrying a compatible order are offered first; surge multiplier and wider search when orders outnumber riders (`GET /api/admin/surge`) |
 
 ## AI usage log
 

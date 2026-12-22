@@ -21,6 +21,7 @@ import { registerSupportRoutes } from "./modules/support/routes.js";
 import { registerRiderRoutes } from "./modules/riders/routes.js";
 import type { DispatchContext } from "./modules/dispatch/context.js";
 import { TrackingHub } from "./modules/tracking/hub.js";
+import { registerSurgeRoute } from "./modules/dispatch/surge.js";
 import { registerTrackingRoutes, registerTrackPage } from "./modules/tracking/routes.js";
 
 declare module "fastify" {
@@ -141,6 +142,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (deps.dispatch && hub) {
       await registerRiderRoutes(api, deps.dispatch);
       await registerTrackingRoutes(api, deps.dispatch, hub);
+      await registerSurgeRoute(api, deps.dispatch);
     }
   }, { prefix: "/api" });
 

@@ -2,6 +2,8 @@ import { withTx } from "../../db/pool.js";
 import { addEvent } from "../orders/events.js";
 import { nearbyOnlineRiders } from "../riders/locationStore.js";
 import { scheduleOfferExpiry, type DispatchContext } from "./context.js";
+import { BATCH_BONUS_M, compatibleRiders } from "./batching.js";
+import { surgeSnapshot } from "./surge.js";
 
 export type DispatchResult = "offered" | "nothing_to_do" | "no_rider";
 
@@ -64,8 +66,8 @@ async function tryOffer(ctx: DispatchContext, orderId: string, riderId: string):
 // Offers a READY order to the nearest free, online rider. Returns what happened.
 export async function dispatchOrder(ctx: DispatchContext, orderId: string): Promise<DispatchResult> {
   const row = (
-    await ctx.db.query<{ status: string; rider_id: string | null; lat: number; lng: number }>(
-      `SELECT o.status, o.rider_id, r.lat, r.lng
+    await ctx.db.query<{ status: string; rider_id: string | null; lat: number; lng: number; drop_lat: number; drop_lng: number }>(
+      `SELECT o.status, o.rider_id, r.lat, r.lng, o.drop_lat, o.drop_lng
        FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
        WHERE o.id = $1`,
       [orderId],
@@ -83,8 +85,13 @@ export async function dispatchOrder(ctx: DispatchContext, orderId: string): Prom
     ),
   );
 
+  // Surge: record the multiplier on the order, and when surging start the search at 5 km.
+  const surge = await surgeSnapshot(ctx);
+  await ctx.db.query("UPDATE orders SET surge_multiplier = $1 WHERE id = $2", [surge.multiplier, orderId]);
+  const base = surge.surging ? Math.max(ctx.config.DISPATCH_RADIUS_METERS, 5000) : ctx.config.DISPATCH_RADIUS_METERS;
+
   const tried = new Set<string>();
-  for (const radius of searchRadii(ctx.config.DISPATCH_RADIUS_METERS)) {
+  for (const radius of searchRadii(base)) {
     const nearby = await nearbyOnlineRiders(
       ctx.redis,
       row.lat,
@@ -92,8 +99,23 @@ export async function dispatchOrder(ctx: DispatchContext, orderId: string): Prom
       radius,
       ctx.config.OFFLINE_AFTER_SECONDS,
     );
-    for (const { riderId } of nearby) {
-      if (previously.has(riderId) || tried.has(riderId)) continue;
+    const candidates = nearby.filter((n) => !previously.has(n.riderId) && !tried.has(n.riderId));
+    // Batching: riders already carrying a compatible order are tried first.
+    const batchable = await compatibleRiders(
+      ctx,
+      candidates.map((c) => c.riderId),
+      {
+        restaurant: { lat: row.lat, lng: row.lng },
+        drop: { lat: row.drop_lat, lng: row.drop_lng },
+      },
+    );
+    const ranked = [...candidates].sort(
+      (a, b) =>
+        a.distanceM - (batchable.has(a.riderId) ? BATCH_BONUS_M : 0) -
+        (b.distanceM - (batchable.has(b.riderId) ? BATCH_BONUS_M : 0)),
+    );
+    for (const { riderId } of ranked) {
+      if (tried.has(riderId)) continue;
       tried.add(riderId);
       const outcome = await tryOffer(ctx, orderId, riderId);
       if (outcome === "offered") return "offered";
