@@ -15,6 +15,8 @@ import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerOrderRoutes } from "./modules/orders/routes.js";
 import { registerPaymentRoutes } from "./modules/payments/routes.js";
 import { registerEvalRoutes } from "./modules/eval/routes.js";
+import { registerRiderRoutes } from "./modules/riders/routes.js";
+import type { DispatchContext } from "./modules/dispatch/context.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -26,6 +28,8 @@ declare module "fastify" {
 export interface AppDeps {
   config: Config;
   db: Db;
+  // Present when Redis and the dispatch queue are available. Rider and dispatch routes need it.
+  dispatch?: DispatchContext;
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -110,6 +114,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     await registerOrderRoutes(api, deps);
     await registerPaymentRoutes(api, deps);
     if (deps.config.EVAL_MODE) await registerEvalRoutes(api, deps);
+    if (deps.dispatch) await registerRiderRoutes(api, deps.dispatch);
   }, { prefix: "/api" });
 
   return app;

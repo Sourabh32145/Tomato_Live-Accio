@@ -5,6 +5,7 @@ import type { AppDeps } from "../../app.js";
 import { authenticate, currentUser, requireRole } from "../../common/auth.js";
 import { ORDER_STATUSES } from "./stateMachine.js";
 import { createOrder, getOrderForActor, transitionOrder, toOrderJson } from "./service.js";
+import { enqueueDispatch } from "../dispatch/context.js";
 
 const CreateOrderBody = z
   .object({
@@ -126,6 +127,10 @@ export async function registerOrderRoutes(app: FastifyInstance, deps: AppDeps): 
         userId: user.sub,
         role: user.role,
       });
+      // A READY order goes to the dispatch queue; the HTTP request does not wait for matching.
+      if (request.body.status === "READY" && deps.dispatch) {
+        await enqueueDispatch(deps.dispatch.queue, order.id);
+      }
       return toOrderJson(order);
     },
   );
