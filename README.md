@@ -19,8 +19,10 @@ Tests:
 
 ```bash
 npm run typecheck
-npm test
+TEST_DATABASE_URL=postgres://tomato:tomato@localhost:5432/tomato_test npm test
 ```
+
+Integration tests truncate `TEST_DATABASE_URL`, so point it at a dedicated database. They refuse hosted (neon.tech) URLs.
 
 ## Environment
 
@@ -34,14 +36,14 @@ Filled in once the deployment is live (Day 6): test accounts for customer, resta
 
 | Area | Status |
 |---|---|
-| M1 Auth, roles, validation, errors | Register and login done; role guards in progress |
-| M2 State machine and idempotency | Not started |
+| M1 Auth, roles, validation, errors | Done: register, login, role guards, one error format |
+| M2 State machine and idempotency | Done: legal transitions, role rules, cancellation, `Idempotency-Key` on order creation |
 | M3 Rider locations | Not started |
 | M4 Dispatch | Not started |
 | M5 Live tracking (SSE) | Not started |
-| M6 Payments webhook | Not started |
+| M6 Payments webhook | Done: HMAC verification, 5 minute replay window, idempotent by event id |
 | M7 AI support | Not started |
-| Test hooks (`/api/eval/actors`) | Not started |
+| Test hooks (`/api/eval/actors`) | Done (behind `EVAL_MODE`) |
 | G1 Race tests | Not started |
 | G2 Simulator | Not started |
 | Bonus: batching, surge, rate limiting | Not started |
@@ -49,6 +51,7 @@ Filled in once the deployment is live (Day 6): test accounts for customer, resta
 ## AI usage log
 
 - 21 Dec: scaffolding and auth drafted with AI assistance; migration, auth flow and tests checked by hand.
+- 22 Dec: order, payment and eval modules drafted with AI assistance; the race, replay and forged-webhook tests were run and checked by hand.
 
 ## Docs
 

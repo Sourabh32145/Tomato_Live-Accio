@@ -12,6 +12,16 @@ import type { Config } from "./config.js";
 import type { Db } from "./db/pool.js";
 import { AppError, errors } from "./common/errors.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
+import { registerOrderRoutes } from "./modules/orders/routes.js";
+import { registerPaymentRoutes } from "./modules/payments/routes.js";
+import { registerEvalRoutes } from "./modules/eval/routes.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    // Exact bytes of a JSON body: the payment webhook signs these, so they must not be re-serialised.
+    rawBody?: string;
+  }
+}
 
 export interface AppDeps {
   config: Config;
@@ -26,6 +36,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "string" },
+    (request, body: string, done) => {
+      request.rawBody = body;
+      if (body === "") return done(null, undefined);
+      try {
+        done(null, JSON.parse(body));
+      } catch {
+        done(Object.assign(new Error("Malformed JSON body"), { statusCode: 400, code: "INVALID_JSON" }));
+      }
+    },
+  );
 
   await app.register(fastifyJwt, { secret: deps.config.JWT_SECRET, sign: { algorithm: "HS256" } });
 
@@ -83,6 +107,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   await app.register(async (api) => {
     await registerAuthRoutes(api, deps);
+    await registerOrderRoutes(api, deps);
+    await registerPaymentRoutes(api, deps);
+    if (deps.config.EVAL_MODE) await registerEvalRoutes(api, deps);
   }, { prefix: "/api" });
 
   return app;
