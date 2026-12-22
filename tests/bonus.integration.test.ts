@@ -9,7 +9,7 @@ import { createPool, type Db } from "../src/db/pool.js";
 import { migrate } from "../src/db/migrate.js";
 import { DISPATCH_QUEUE, type DispatchContext, type DispatchJob } from "../src/modules/dispatch/context.js";
 import { dispatchOrder } from "../src/modules/dispatch/matcher.js";
-import { surgeSnapshot, SURGE_MULTIPLIER } from "../src/modules/dispatch/surge.js";
+import { surgeSnapshot, resetSurgeCache, SURGE_MULTIPLIER } from "../src/modules/dispatch/surge.js";
 import { pingRider } from "../src/modules/riders/locationStore.js";
 
 // Needs a throwaway Postgres and Redis. Never point these at hosted services.
@@ -58,6 +58,7 @@ describeDb("batching and surge (integration)", () => {
   });
 
   beforeEach(async () => {
+    resetSurgeCache();
     await db.query(
       "TRUNCATE payment_events, idempotency_keys, order_events, offers, orders, riders, restaurants, users RESTART IDENTITY CASCADE",
     );
