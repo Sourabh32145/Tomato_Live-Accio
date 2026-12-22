@@ -158,7 +158,9 @@ export async function askSupport(deps: AskDeps, actor: Actor, input: AskInput): 
 
   if (llm) {
     try {
-      const out = await withTimeout(runModel(llm, deps.config.DEEPSEEK_MODEL, input.question, deps, actor), TIMEOUT_MS);
+      // The model must know which order the question is about, or it will ask for the id again.
+      const prompt = input.orderId ? `${input.question}\n(Order id: ${input.orderId})` : input.question;
+      const out = await withTimeout(runModel(llm, deps.config.DEEPSEEK_MODEL, prompt, deps, actor), TIMEOUT_MS);
       toolsUsed = out.toolsUsed;
       if (out.text && (!facts || answerIsGrounded(out.text, facts.status))) {
         answer = out.text.trim();
