@@ -142,6 +142,8 @@ export const TRACK_PAGE = `<!doctype html>
     source.addEventListener("status", function (ev) {
       var m = JSON.parse(ev.data);
       show({ status: m.status });
+      // A finished order has no time left, so the last ETA from the rider is cleared.
+      if (m.status === "DELIVERED" || m.status === "CANCELLED") etaEl.textContent = "-";
       if (m.rider_id) riderEl.textContent = "Rider assigned";
     });
     source.addEventListener("location", function (ev) {
