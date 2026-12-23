@@ -2,7 +2,9 @@
 
 Backend for Tomato's order flow: orders are placed through an idempotent API, paid through a signed webhook, dispatched to the nearest free rider by an async queue worker, and tracked live (SSE) with an ETA. One deployable, clear modules.
 
-Status: work in progress (Day 1 of the build window). See the feature status table below.
+Live: https://tomato-live-accio.onrender.com (OpenAPI docs at `/docs`, track demo page at `/track`).
+
+Status: all required features built and tested; documentation and final checks in progress. See the feature status table below.
 
 ## Setup
 
@@ -28,9 +30,46 @@ Integration tests truncate `TEST_DATABASE_URL` and flush `TEST_REDIS_URL`, so po
 
 See `.env.example`. Key variables: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` (16+ chars), `WEBHOOK_SECRET`, `EVAL_MODE` (enables the test hook `POST /api/eval/actors`), `DEEPSEEK_API_KEY`.
 
+## Endpoints
+
+All JSON. Errors use one format: `{"error": {"code", "message", "details"}}`. Authenticated routes take `Authorization: Bearer <JWT>`.
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| POST | `/api/auth/register` | anyone | `role`: customer, restaurant (needs `lat`, `lng`) or rider (optional `capacity`) |
+| POST | `/api/auth/login` | anyone | returns a JWT |
+| POST | `/api/orders` | customer | requires `Idempotency-Key`; a replayed key returns the original order |
+| GET | `/api/orders/:id` | owner, restaurant, assigned rider, admin | order with timeline |
+| POST | `/api/orders/:id/status` | restaurant, rider, customer, admin | `status`: ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED |
+| POST | `/api/payments/webhook` | payment provider | `X-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "t.rawBody">`, keyed by `WEBHOOK_SECRET` |
+| POST | `/api/riders/:id/location` | the rider | `lat`, `lng`; send every 5 s |
+| GET | `/api/riders/:id/offers` | the rider | live offers: `offer_id`, `order_id`, `expires_at` |
+| POST | `/api/riders/:id/offers/:offerId/accept` | the rider | valid for 30 s; late accepts get 409 `OFFER_EXPIRED` |
+| GET | `/api/orders/:id/track` | owner, restaurant, assigned rider, admin | SSE stream; see below |
+| POST | `/api/support/ask` | any signed-in user | `question`, optional `order_id` |
+| GET | `/api/admin/delays` | admin | delay class for each open order |
+| GET | `/api/admin/surge` | admin | online riders, waiting orders, surge state |
+| POST | `/api/eval/actors` | test hook | only when `EVAL_MODE=true`; creates riders, restaurants and customers with tokens |
+| GET | `/health` | anyone | liveness only |
+
+Order JSON always includes `id`, `status` and `total`.
+
+## Realtime (SSE)
+
+`GET /api/orders/:id/track` is a Server-Sent Events stream. Browsers' `EventSource` cannot set headers, so the token may be passed as `?token=<JWT>`.
+
+Events:
+- `snapshot`: sent first. Order, restaurant, drop-off, rider id, last position, `eta_seconds`.
+- `location`: on every rider ping while the order is assigned. Includes `eta_seconds`.
+- `status`: on every order status change.
+
+A heartbeat comment is sent every 15 seconds. ETA is straight-line distance times 1.3 for roads, divided by the rider's smoothed speed (clamped to 10–40 km/h). It covers rider → restaurant → customer before pickup and rider → customer after.
+
 ## Test logins
 
-Filled in once the deployment is live (Day 6): test accounts for customer, restaurant, rider and admin, with passwords.
+To be added once the test accounts are created on the live deployment: customer, restaurant, rider and admin, with passwords.
+
+Until then, `POST /api/eval/actors` (with `EVAL_MODE=true`) creates riders, restaurants and customers with tokens on demand, and the load simulator (`npm run simulate`) uses it.
 
 ## Feature status
 
@@ -54,7 +93,9 @@ Filled in once the deployment is live (Day 6): test accounts for customer, resta
 - 21 Dec: scaffolding and auth drafted with AI assistance; migration, auth flow and tests checked by hand.
 - 22 Dec: order, payment and eval modules drafted with AI assistance; the race, replay and forged-webhook tests were run and checked by hand.
 - 23 Dec: location store and dispatch drafted with AI assistance; the concurrency tests were run against real Postgres and Redis, and one test expectation was corrected by hand after a failing run.
+- 23–24 Dec: tracking, ETA, track page and simulator drafted with AI assistance. A capacity leak found by the simulator (DELIVERED not releasing the rider's slot) was traced and fixed by hand, with a regression test.
+- 24 Dec: AI support, delay rules, rate limiting, batching and surge drafted with AI assistance. The support answers are checked against database facts in code; the delay rules are plain code, not a model.
 
 ## Docs
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): diagram, data model, trade-offs (to be completed Day 6)
+- [ARCHITECTURE.md](ARCHITECTURE.md): diagram, data model, trade-offs (in progress)
