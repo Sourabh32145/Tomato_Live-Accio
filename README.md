@@ -67,9 +67,20 @@ A heartbeat comment is sent every 15 seconds. ETA is straight-line distance time
 
 ## Test logins
 
-To be added once the test accounts are created on the live deployment: customer, restaurant, rider and admin, with passwords.
+These accounts exist on the live deployment. Password for all of them: `TomatoTest2026!`
 
-Until then, `POST /api/eval/actors` (with `EVAL_MODE=true`) creates riders, restaurants and customers with tokens on demand, and the load simulator (`npm run simulate`) uses it.
+| Role | Email | Password |
+|---|---|---|
+| customer | customer@tomatolive.test | TomatoTest2026! |
+| restaurant | restaurant@tomatolive.test | TomatoTest2026! |
+| rider | rider@tomatolive.test | TomatoTest2026! |
+| admin | admin@tomatolive.test | TomatoTest2026! |
+
+Log in with `POST /api/auth/login` and send the returned `token` as `Authorization: Bearer <token>`.
+
+The admin account cannot be created through the API. It is created by `npm run seed:admin`, which reads `DATABASE_URL` from the environment and does nothing if the account already exists.
+
+For load tests, `POST /api/eval/actors` (with `EVAL_MODE=true`) creates riders, restaurants and customers with their own tokens on demand, and `npm run simulate` uses it.
 
 ## Feature status
 
