@@ -82,6 +82,39 @@ The admin account cannot be created through the API. It is created by `npm run s
 
 For load tests, `POST /api/eval/actors` (with `EVAL_MODE=true`) creates riders, restaurants and customers with their own tokens on demand, and `npm run simulate` uses it.
 
+## How to verify
+
+Everything below runs against the live URL, `https://tomato-live-accio.onrender.com`. Each step shows which requirement it checks.
+
+**1. Browser only (no tools needed).** Open `/docs` in a private window.
+- Log in: `POST /api/auth/login` with the customer login from the table above. Copy the `token`, click **Authorize**, and paste it. (M1: auth and roles)
+- Try a visibility rule: `GET /api/orders/{id}` with an order id that belongs to someone else returns 404. (M1)
+- Create test actors: `POST /api/eval/actors` needs no login and returns riders, restaurants and customers with tokens. (test hook)
+- Ask the AI: `POST /api/support/ask` with `{"question": "What are my recent orders?"}`. The response shows `"source": "llm"` and the `tools_used`. (M7)
+- Admin views: log in as the admin, then open `GET /api/admin/delays` and `GET /api/admin/surge`. (M7, bonus)
+
+**2. Live tracking in one command.** Needs the webhook secret of the deployment (`whsec_aiopen_r2_test`):
+
+```bash
+WEBHOOK_SECRET=whsec_aiopen_r2_test npm run demo -- --url https://tomato-live-accio.onrender.com
+```
+
+It places an order, pays it with a signed webhook, accepts and readies it, and assigns a rider (M2, M4, M6). It then prints an order id and a customer token. Open `/track` in a browser, paste them in, and press Track. The status and ETA update as the rider's position changes (M5). Use the printed rider token to move the order to `PICKED_UP` and `DELIVERED`, and watch the status change.
+
+**3. Load test.** This is the simulator from the brief: 100 riders moving, 300 orders over 2 minutes.
+
+```bash
+WEBHOOK_SECRET=whsec_aiopen_r2_test npm run simulate -- --url https://tomato-live-accio.onrender.com --riders 100 --orders 300 --duration 120
+```
+
+The summary must show `double_assignments: 0` and `over_capacity: 0`. The exit code is 1 if either is not zero. (M4, G2)
+
+**4. Automated tests.** Run against a local Postgres and Redis (see Setup above). The race tests cover parallel accepts, racing dispatchers, capacity limits, late accepts and parallel order creation. The payment tests cover forged, stale and duplicate webhooks. (G1, M2, M6)
+
+```bash
+npm test
+```
+
 ## Feature status
 
 | Area | Status |
