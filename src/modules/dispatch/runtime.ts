@@ -2,7 +2,14 @@ import { Worker, type Job } from "bullmq";
 import { withTx } from "../../db/pool.js";
 import { sweepOfflineRiders } from "../riders/locationStore.js";
 import { addEvent } from "../orders/events.js";
-import { enqueueDispatch, DISPATCH_QUEUE, NO_RIDER_ATTEMPTS, type DispatchContext, type DispatchJob } from "./context.js";
+import {
+  enqueueDispatch,
+  DISPATCH_QUEUE,
+  NO_RIDER_ATTEMPTS,
+  STALE_AFTER_MINUTES,
+  type DispatchContext,
+  type DispatchJob,
+} from "./context.js";
 import { dispatchOrder } from "./matcher.js";
 import { expireOffer } from "./expiry.js";
 
@@ -39,8 +46,10 @@ export async function reconcile(ctx: DispatchContext): Promise<number> {
     `SELECT o.id FROM orders o
      WHERE o.status = 'READY' AND o.rider_id IS NULL
        AND o.updated_at < now() - interval '15 seconds'
+       AND o.updated_at > now() - ($1 * interval '1 minute')
        AND NOT EXISTS (SELECT 1 FROM offers f WHERE f.order_id = o.id AND f.status = 'PENDING')
      LIMIT 200`,
+    [STALE_AFTER_MINUTES],
   );
 
   const orderIds = new Set([...expired.rows.map((r) => r.order_id), ...stuck.rows.map((r) => r.id)]);

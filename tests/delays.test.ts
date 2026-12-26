@@ -43,6 +43,16 @@ describe("delay classification (rules)", () => {
     expect(classifyDelay({ status: "CANCELLED", payment_status: "PAID", events: [], now: NOW })).toBe("ON_TIME");
   });
 
+  it("flags a paid order the restaurant has not accepted in time", () => {
+    const events = [{ type: "ORDER_PLACED", at: minsAgo(15) }];
+    expect(classifyDelay({ status: "PLACED", payment_status: "PAID", events, now: NOW })).toBe("RESTAURANT_ACCEPT_DELAY");
+  });
+
+  it("does not flag a recently placed paid order", () => {
+    const events = [{ type: "ORDER_PLACED", at: minsAgo(2) }];
+    expect(classifyDelay({ status: "PLACED", payment_status: "PAID", events, now: NOW })).toBe("ON_TIME");
+  });
+
   it("is on time when every stage is within its threshold", () => {
     const events = [{ type: "ORDER_ACCEPTED", at: minsAgo(5) }];
     expect(classifyDelay({ status: "ACCEPTED", payment_status: "PAID", events, now: NOW })).toBe("ON_TIME");

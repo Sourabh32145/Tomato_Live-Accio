@@ -22,10 +22,18 @@ export async function registerRiderRoutes(app: FastifyInstance, ctx: DispatchCon
         summary: "Send a location ping (every 5 seconds). Stored in Redis only.",
         security: [{ bearerAuth: [] }],
         params: RiderParams,
-        body: z.object({
-          lat: z.number().min(-90).max(90),
-          lng: z.number().min(-180).max(180),
-        }),
+        // Accepts lat/lng or latitude/longitude.
+        body: z
+          .object({
+            lat: z.number().min(-90).max(90).optional(),
+            lng: z.number().min(-180).max(180).optional(),
+            latitude: z.number().min(-90).max(90).optional(),
+            longitude: z.number().min(-180).max(180).optional(),
+          })
+          .refine((b) => (b.lat ?? b.latitude) !== undefined && (b.lng ?? b.longitude) !== undefined, {
+            message: "Provide lat and lng",
+          })
+          .transform((b) => ({ lat: (b.lat ?? b.latitude) as number, lng: (b.lng ?? b.longitude) as number })),
         response: { 200: z.object({ status: z.literal("ok") }) },
       },
     },

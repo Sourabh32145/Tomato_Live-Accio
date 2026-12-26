@@ -18,6 +18,7 @@ import { registerOrderRoutes } from "./modules/orders/routes.js";
 import { registerPaymentRoutes } from "./modules/payments/routes.js";
 import { registerEvalRoutes } from "./modules/eval/routes.js";
 import { registerSupportRoutes } from "./modules/support/routes.js";
+import { registerRestaurantRoutes } from "./modules/restaurants/routes.js";
 import { registerRiderRoutes } from "./modules/riders/routes.js";
 import type { DispatchContext } from "./modules/dispatch/context.js";
 import { TrackingHub } from "./modules/tracking/hub.js";
@@ -42,6 +43,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: deps.config.NODE_ENV !== "test",
     bodyLimit: 256 * 1024,
+    // Behind Render's proxy, the client address is in X-Forwarded-For. Without this, every
+    // anonymous caller would share the proxy's address for rate limiting.
+    trustProxy: true,
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
@@ -138,6 +142,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     await registerOrderRoutes(api, deps);
     await registerPaymentRoutes(api, deps);
     await registerSupportRoutes(api, deps);
+    await registerRestaurantRoutes(api, deps);
     if (deps.config.EVAL_MODE) await registerEvalRoutes(api, deps);
     if (deps.dispatch && hub) {
       await registerRiderRoutes(api, deps.dispatch);

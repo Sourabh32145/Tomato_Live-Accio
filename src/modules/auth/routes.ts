@@ -23,9 +23,16 @@ const LoginBody = z.object({
   password: z.string().min(1),
 });
 
+// restaurant_id is set for restaurant users and rider_id for rider users; null otherwise.
 const TokenResponse = z.object({
   token: z.string(),
-  user: z.object({ id: z.string().uuid(), role: z.enum(ROLES as [string, ...string[]]), name: z.string() }),
+  user: z.object({
+    id: z.string().uuid(),
+    role: z.enum(ROLES as [string, ...string[]]),
+    name: z.string(),
+    restaurant_id: z.string().uuid().nullable(),
+    rider_id: z.string().uuid().nullable(),
+  }),
 });
 
 export async function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): Promise<void> {
@@ -61,18 +68,22 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): P
         );
         const id = inserted.rows[0]!.id;
 
+        let restaurantId: string | null = null;
+        let riderId: string | null = null;
         if (body.role === "restaurant") {
-          await client.query(
-            "INSERT INTO restaurants (user_id, name, lat, lng) VALUES ($1, $2, $3, $4)",
+          const r = await client.query<{ id: string }>(
+            "INSERT INTO restaurants (user_id, name, lat, lng) VALUES ($1, $2, $3, $4) RETURNING id",
             [id, body.name, body.lat, body.lng],
           );
+          restaurantId = r.rows[0]!.id;
         } else if (body.role === "rider") {
-          await client.query("INSERT INTO riders (user_id, capacity) VALUES ($1, $2)", [
-            id,
-            body.capacity ?? 2,
-          ]);
+          const r = await client.query<{ id: string }>(
+            "INSERT INTO riders (user_id, capacity) VALUES ($1, $2) RETURNING id",
+            [id, body.capacity ?? 2],
+          );
+          riderId = r.rows[0]!.id;
         }
-        return { id, role: body.role, name: body.name };
+        return { id, role: body.role, name: body.name, restaurant_id: restaurantId, rider_id: riderId };
       });
 
       const token = app.jwt.sign({ sub: user.id, role: user.role });
@@ -92,8 +103,19 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): P
     },
     async (request) => {
       const { email, password } = request.body;
-      const found = await db.query<{ id: string; role: string; name: string; password_hash: string }>(
-        "SELECT id, role, name, password_hash FROM users WHERE email = $1",
+      const found = await db.query<{
+        id: string;
+        role: string;
+        name: string;
+        password_hash: string;
+        restaurant_id: string | null;
+        rider_id: string | null;
+      }>(
+        `SELECT u.id, u.role, u.name, u.password_hash, r.id AS restaurant_id, rd.id AS rider_id
+         FROM users u
+         LEFT JOIN restaurants r ON r.user_id = u.id
+         LEFT JOIN riders rd ON rd.user_id = u.id
+         WHERE u.email = $1`,
         [email],
       );
       const row = found.rows[0];
@@ -102,7 +124,10 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): P
         throw errors.unauthorized("Invalid email or password");
       }
       const token = app.jwt.sign({ sub: row.id, role: row.role });
-      return { token, user: { id: row.id, role: row.role, name: row.name } };
+      return {
+        token,
+        user: { id: row.id, role: row.role, name: row.name, restaurant_id: row.restaurant_id, rider_id: row.rider_id },
+      };
     },
   );
 }

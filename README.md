@@ -37,12 +37,13 @@ All JSON. Errors use one format: `{"error": {"code", "message", "details"}}`. Au
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | POST | `/api/auth/register` | anyone | `role`: customer, restaurant (needs `lat`, `lng`) or rider (optional `capacity`) |
-| POST | `/api/auth/login` | anyone | returns a JWT |
-| POST | `/api/orders` | customer | requires `Idempotency-Key`; a replayed key returns the original order |
+| POST | `/api/auth/login` | anyone | returns a JWT and `user` with `restaurant_id` or `rider_id` where that applies |
+| GET | `/api/restaurants` | any signed-in user | restaurant ids, names and coordinates, to place orders against |
+| POST | `/api/orders` | customer | requires `Idempotency-Key`; a replayed key returns the original order. Accepts `quantity`/`amount`/`delivery_lat`/`delivery_lng` as aliases |
 | GET | `/api/orders/:id` | owner, restaurant, assigned rider, admin | order with timeline |
 | POST | `/api/orders/:id/status` | restaurant, rider, customer, admin | `status`: ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED |
 | POST | `/api/payments/webhook` | payment provider | `X-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "t.rawBody">`, keyed by `WEBHOOK_SECRET` |
-| POST | `/api/riders/:id/location` | the rider | `lat`, `lng`; send every 5 s |
+| POST | `/api/riders/:id/location` | the rider | `lat`, `lng` (or `latitude`, `longitude`); send every 5 s |
 | GET | `/api/riders/:id/offers` | the rider | live offers: `offer_id`, `order_id`, `expires_at` |
 | POST | `/api/riders/:id/offers/:offerId/accept` | the rider | valid for 30 s; late accepts get 409 `OFFER_EXPIRED` |
 | GET | `/api/orders/:id/track` | owner, restaurant, assigned rider, admin | SSE stream; see below |

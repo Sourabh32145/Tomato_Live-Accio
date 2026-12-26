@@ -8,26 +8,41 @@ import { createOrder, getOrderForActor, transitionOrder, toOrderJson } from "./s
 import { enqueueDispatch } from "../dispatch/context.js";
 import { onStatusChange } from "../tracking/publisher.js";
 
+// Accepts the common spellings of each field, and maps them to one shape:
+// qty or quantity; total or amount; drop_lat/drop_lng or delivery_lat/delivery_lng.
+const OrderItem = z
+  .object({
+    name: z.string().min(1).max(120).optional(),
+    price: z.number().nonnegative(),
+    qty: z.number().int().positive().max(100).optional(),
+    quantity: z.number().int().positive().max(100).optional(),
+  })
+  .transform((i) => ({ name: i.name ?? "Item", price: i.price, qty: i.qty ?? i.quantity ?? 1 }));
+
 const CreateOrderBody = z
   .object({
     restaurant_id: z.string().uuid(),
-    items: z
-      .array(
-        z.object({
-          name: z.string().min(1).max(120),
-          price: z.number().nonnegative(),
-          qty: z.number().int().positive().max(100),
-        }),
-      )
-      .max(50)
-      .optional(),
+    items: z.array(OrderItem).max(50).optional(),
     total: z.number().nonnegative().optional(),
-    drop_lat: z.number().min(-90).max(90),
-    drop_lng: z.number().min(-180).max(180),
+    amount: z.number().nonnegative().optional(),
+    drop_lat: z.number().min(-90).max(90).optional(),
+    drop_lng: z.number().min(-180).max(180).optional(),
+    delivery_lat: z.number().min(-90).max(90).optional(),
+    delivery_lng: z.number().min(-180).max(180).optional(),
   })
-  .refine((b) => (b.items && b.items.length > 0) || b.total !== undefined, {
+  .refine((b) => (b.items && b.items.length > 0) || b.total !== undefined || b.amount !== undefined, {
     message: "Provide either items or total",
-  });
+  })
+  .refine((b) => (b.drop_lat ?? b.delivery_lat) !== undefined && (b.drop_lng ?? b.delivery_lng) !== undefined, {
+    message: "Provide drop_lat and drop_lng",
+  })
+  .transform((b) => ({
+    restaurant_id: b.restaurant_id,
+    items: b.items,
+    total: b.total ?? b.amount,
+    drop_lat: (b.drop_lat ?? b.delivery_lat) as number,
+    drop_lng: (b.drop_lng ?? b.delivery_lng) as number,
+  }));
 
 const OrderSchema = z.object({
   id: z.string(),

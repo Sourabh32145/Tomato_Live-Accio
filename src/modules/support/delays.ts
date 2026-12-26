@@ -3,6 +3,7 @@
 
 export const DELAY_CATEGORIES = [
   "PAYMENT_PENDING",
+  "RESTAURANT_ACCEPT_DELAY",
   "NO_RIDER_AVAILABLE",
   "OFFER_TIMEOUTS",
   "RESTAURANT_PREP_DELAY",
@@ -13,6 +14,7 @@ export const DELAY_CATEGORIES = [
 export type DelayCategory = (typeof DELAY_CATEGORIES)[number];
 
 export const THRESHOLDS_MIN = {
+  restaurantAccept: 10, // a paid order the restaurant has not accepted within this long is late
   restaurantPrep: 20, // ACCEPTED for longer than this is a prep delay
   riderPickup: 10, // READY with a rider for longer than this is a pickup delay
   riderTransit: 30, // PICKED_UP for longer than this is a transit delay
@@ -51,6 +53,10 @@ export function classifyDelay(input: DelayInput): DelayCategory {
 
   if (payment_status !== "PAID") return "PAYMENT_PENDING";
 
+  if (status === "PLACED" && minutesSince(latest(events, "ORDER_PLACED"), now) > THRESHOLDS_MIN.restaurantAccept) {
+    return "RESTAURANT_ACCEPT_DELAY";
+  }
+
   const assigned = latest(events, "ORDER_ASSIGNED") !== null;
 
   if (!assigned && status === "READY") {
@@ -72,6 +78,7 @@ export function classifyDelay(input: DelayInput): DelayCategory {
 
 export const DELAY_TEXT: Record<DelayCategory, string> = {
   PAYMENT_PENDING: "waiting for payment",
+  RESTAURANT_ACCEPT_DELAY: "the restaurant has not accepted the order yet",
   NO_RIDER_AVAILABLE: "no rider was available nearby",
   OFFER_TIMEOUTS: "riders did not accept the offers in time",
   RESTAURANT_PREP_DELAY: "the restaurant is taking longer than expected to prepare the order",

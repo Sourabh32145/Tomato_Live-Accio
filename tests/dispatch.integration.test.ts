@@ -281,6 +281,50 @@ describeDb("dispatch under concurrency (integration)", () => {
     expect(counts.wait + counts.delayed).toBeGreaterThan(0);
   });
 
+  it("enqueueing the same order twice leaves one dispatch job", async () => {
+    const a = await eval_(1, 2);
+    const orderId = await readyOrder(a.restaurants[0]!.id, a.customers[0]!.id);
+    await enqueueDispatch(queue, orderId, 60_000);
+    await enqueueDispatch(queue, orderId, 60_000);
+    const counts = await queue.getJobCounts("wait", "delayed");
+    expect(counts.wait + counts.delayed).toBe(1);
+  });
+
+  it("the reconciler leaves READY orders alone once they are older than 30 minutes", async () => {
+    const a = await eval_(1, 2);
+    const orderId = await readyOrder(a.restaurants[0]!.id, a.customers[0]!.id);
+    await db.query("UPDATE orders SET updated_at = now() - interval '45 minutes' WHERE id = $1", [orderId]);
+    expect(await reconcile(ctx)).toBe(0);
+  });
+
+  it("the location route accepts latitude/longitude as well as lat/lng", async () => {
+    const a = await eval_(1, 2);
+    const rider = a.riders[0]!;
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/riders/${rider.id}/location`,
+      headers: { authorization: `Bearer ${rider.token}` },
+      payload: { latitude: CENTRE.lat, longitude: CENTRE.lng },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(await redis.zscore(GEO_KEY, rider.id)).not.toBeNull();
+  });
+
+  it("GET /api/restaurants needs a login and lists restaurant ids", async () => {
+    const a = await eval_(1, 2);
+    const anon = await app.inject({ method: "GET", url: "/api/restaurants" });
+    expect(anon.statusCode).toBe(401);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/restaurants",
+      headers: { authorization: `Bearer ${a.customers[0]!.token}` },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { restaurants: { id: string }[] };
+    expect(body.restaurants.map((r) => r.id)).toContain(a.restaurants[0]!.id);
+  });
+
   it("POST /api/riders/:id/location: the rider can ping, another rider cannot", async () => {
     const a = await eval_(2, 2);
     const [mine, theirs] = a.riders;

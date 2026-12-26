@@ -21,16 +21,28 @@ export interface DispatchContext {
 // reconciler keeps re-queuing it every 15 seconds, so it is still picked up when a rider comes online.
 export const NO_RIDER_ATTEMPTS = 30;
 
+// READY orders with no rider stop being re-queued this long after they became READY. The restaurant
+// can still cancel them. Without this limit, old unclaimed orders keep the queue busy forever.
+export const STALE_AFTER_MINUTES = 30;
+
+// One dispatch job per order at a time. A second enqueue for the same order is ignored while the
+// first is still waiting, delayed or running, so the reconciler cannot pile up duplicate retries.
+export function dispatchJobId(orderId: string): string {
+  return `dispatch-${orderId}`;
+}
+
 export async function enqueueDispatch(queue: Queue<DispatchJob>, orderId: string, delayMs = 0): Promise<void> {
   await queue.add(
     "dispatch",
     { kind: "dispatch", orderId },
     {
+      jobId: dispatchJobId(orderId),
       delay: delayMs,
       attempts: NO_RIDER_ATTEMPTS,
       backoff: { type: "fixed", delay: 2000 },
-      removeOnComplete: 1000,
-      removeOnFail: 1000,
+      // Finished jobs are removed at once, so the reconciler can queue the order again later.
+      removeOnComplete: true,
+      removeOnFail: true,
     },
   );
 }
